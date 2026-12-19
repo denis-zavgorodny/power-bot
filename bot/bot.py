@@ -9,8 +9,8 @@ from configuration import is_maintenance_mode, enable_maintenance_mode, disable_
 from db import subscribe, get_all_subscribers, get_subscriber, unsubscribe
 from logger import get_logger
 
-from pooling import pooling_status
-from text_messages import GREATING_TEXT, ELECTRICITY_OK, ELECTRICITY_FAIL, ELECTRICITY_UNKNOWN, THANKS_FOR_SUBSCRIPTION, \
+from pooling import pooling_status, parse_power_state, STATE_ON, STATE_UNKNOWN
+from text_messages import GREATING_TEXT, ELECTRICITY_OK, ELECTRICITY_FAIL, ELECTRICITY_UNKNOWN, ELECTRICITY_NO_CONNECTION, THANKS_FOR_SUBSCRIPTION, \
     YOU_HAVE_SUBSCRIBED, SUBSCRIPTION_WITH_ERROR, UNSIBSCRIBE_MESSAGE, UNSIBSCRIBE_MESSAGE_NO_USER, ELECTRICITY_BACK, \
     ELECTRICITY_GONE, MAINTENANCE_MODE_ON, MAINTENANCE_MODE_SET_ON, MAINTENANCE_MODE_OFF, MAINTENANCE_MODE_SET_OFF, BOT_DEFAULT_ERROR_MESSAGE
 
@@ -111,7 +111,11 @@ def get_status():
         if message is None:
             message = ""
 
-        if res["has_electricity"] is True:
+        state = parse_power_state(res)
+
+        if state == STATE_UNKNOWN:
+            return ELECTRICITY_NO_CONNECTION
+        elif state == STATE_ON:
             return ELECTRICITY_OK.format(message)
         else:
             return ELECTRICITY_FAIL.format(message)
@@ -222,7 +226,7 @@ def notify(has_electricity: bool):
     for user in subscribed_users:
         try:
             bot.send_message(user.chat_id, message)
-            logger.info(f"Notification is sent successfuly for chat #{user.chat_id}: {e}")
+            logger.info(f"Notification is sent successfuly for chat #{user.chat_id}")
             time.sleep(1)
         except Exception as e:
             logger.error(f"Notification error for chat #{user.chat_id}: {e}")

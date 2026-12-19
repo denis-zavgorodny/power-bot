@@ -56,6 +56,7 @@ class TestStatusEndpointWhenElectricityTomorrow(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": True,
+            "state": "on",
             "message": "Наступне відключення завтра о 01:00"
         } ,response.json)
 

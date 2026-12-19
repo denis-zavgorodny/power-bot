@@ -33,6 +33,7 @@ UNSIBSCRIBE_MESSAGE_NO_USER = "Схоже що ми вас вже відписа
 ELECTRICITY_OK = "⚡ 💡 Світло є!\n{0}"
 ELECTRICITY_FAIL = "🪫 Світла немає. \n{0}"
 ELECTRICITY_UNKNOWN = "🤷 Поки не ясно. Схоже на помилку, зараз розбиремось"
+ELECTRICITY_NO_CONNECTION = "📡 Зараз немає зв'язку з будинком, тому не знаю, чи є світло. Схоже, зник інтернет"
 
 # Status notification
 ELECTRICITY_BACK = "⚡⚡⚡ Світло повернулось ⚡⚡⚡"

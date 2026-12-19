@@ -60,6 +60,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло може повернутись в 05:00 якщо не буде застосовано світло-сірі зони"
         } ,response.json)
 
@@ -87,6 +88,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло може повернутись в 02:00 якщо не буде застосовано світло-сірі зони"
         } ,response.json)
 
@@ -114,6 +116,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло має повернутись до 02:00. Зараз діє світло-сіра зона, світло можуть ввімкнути в будь-який момент"
         } ,response.json)
 
@@ -136,7 +139,8 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
-            "has_electricity": False
+            "has_electricity": False,
+            "state": "off"
         } ,response.json)
 
     @patch('yasno.api.requests')
@@ -163,6 +167,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло має повернутись до 08:00. Зараз діє світло-сіра зона, світло можуть ввімкнути в будь-який момент"
         } ,response.json)
 
@@ -190,6 +195,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Планового відключення не мало б бути"
         } ,response.json)
 

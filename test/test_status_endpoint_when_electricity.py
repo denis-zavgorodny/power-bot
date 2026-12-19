@@ -60,6 +60,7 @@ class TestStatusEndpointWhenElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": True,
+            "state": "on",
             "message": "Світло все ще можуть вимкнути до 05:00"
         } ,response.json)
 
@@ -87,6 +88,7 @@ class TestStatusEndpointWhenElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": True,
+            "state": "on",
             "message": "Світло все ще можуть вимкнути до 08:00"
         } ,response.json)
 
@@ -114,6 +116,7 @@ class TestStatusEndpointWhenElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": True,
+            "state": "on",
             "message": "Наступне відключення сьогодні о 10:00"
         } ,response.json)
 
