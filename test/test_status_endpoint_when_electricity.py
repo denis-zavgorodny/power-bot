@@ -7,8 +7,18 @@ import json
 from pathlib import Path
 
 from models.signal import Signal
+from yasno.api import YasnoAPI
 
 
+def yasno_with_mocked_api(autoload=False):
+    # /status builds YasnoAPI(autoload=False), which reads calendars/group-2.ics
+    # (since 18fae0e). These tests cover the messages against the mocked Yasno
+    # API response in __mocks__/http_calendar.json instead, so they do not
+    # depend on the real calendar file.
+    return YasnoAPI(autoload=True)
+
+
+@patch('main.YasnoAPI', new=yasno_with_mocked_api)
 class TestStatusEndpointWhenElectricity(unittest.TestCase):
     __dark_zone_datetime = datetime(2024, 7, 29, 3, 0, 0)
     __grey_zone_datetime = datetime(2024, 7, 29, 6, 0, 0)
