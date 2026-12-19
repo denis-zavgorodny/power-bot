@@ -13,6 +13,22 @@ logger = get_logger()
 
 STATE_FILE = os.path.join(os.path.dirname(__file__), "..", "electricity_state.json")
 
+# Values of the "state" field returned by the server's /status endpoint.
+STATE_ON = "on"
+STATE_OFF = "off"
+STATE_UNKNOWN = "unknown"
+
+
+def parse_power_state(res):
+    """Read the power state from a /status response.
+
+    Servers that predate the "state" field only send has_electricity.
+    """
+    state = res.get("state")
+    if state in (STATE_ON, STATE_OFF, STATE_UNKNOWN):
+        return state
+    return STATE_ON if res.get("has_electricity") is True else STATE_OFF
+
 
 def load_electricity_state():
     """Load the electricity state from the persistent file."""
@@ -48,8 +64,15 @@ def pooling_status(endpoint, callback, interval=30):
             response = session.get(endpoint)
             response.raise_for_status()
             res = response.json()
+            state = parse_power_state(res)
 
-            if res["has_electricity"] is True:
+            if state == STATE_UNKNOWN:
+                # No connection with the house. Keep the last known state and
+                # notify nobody: once the connection is back, a real change
+                # (if any) is compared against that state and reported then.
+                logger.info("Power state is unknown: no connection with the house")
+
+            elif state == STATE_ON:
                 if isElectricityAvailable is False:
                     callback(True)
 

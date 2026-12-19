@@ -7,8 +7,18 @@ import json
 from pathlib import Path
 
 from models.signal import Signal
+from yasno.api import YasnoAPI
 
 
+def yasno_with_mocked_api(autoload=False):
+    # /status builds YasnoAPI(autoload=False), which reads calendars/group-2.ics
+    # (since 18fae0e). These tests cover the messages against the mocked Yasno
+    # API response in __mocks__/http_calendar.json instead, so they do not
+    # depend on the real calendar file.
+    return YasnoAPI(autoload=True)
+
+
+@patch('main.YasnoAPI', new=yasno_with_mocked_api)
 class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
     __dark_zone_datetime = datetime(2024, 7, 29, 3, 0, 0)
     __grey_zone_datetime = datetime(2024, 7, 29, 6, 0, 0)
@@ -60,6 +70,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло може повернутись в 05:00 якщо не буде застосовано світло-сірі зони"
         } ,response.json)
 
@@ -87,6 +98,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло може повернутись в 02:00 якщо не буде застосовано світло-сірі зони"
         } ,response.json)
 
@@ -114,6 +126,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло має повернутись до 02:00. Зараз діє світло-сіра зона, світло можуть ввімкнути в будь-який момент"
         } ,response.json)
 
@@ -136,7 +149,8 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
-            "has_electricity": False
+            "has_electricity": False,
+            "state": "off"
         } ,response.json)
 
     @patch('yasno.api.requests')
@@ -163,6 +177,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Світло має повернутись до 08:00. Зараз діє світло-сіра зона, світло можуть ввімкнути в будь-який момент"
         } ,response.json)
 
@@ -190,6 +205,7 @@ class TestStatusEndpointWhenNoElectricity(unittest.TestCase):
         self.assertIn("has_electricity", response.json)
         self.assertEqual({
             "has_electricity": False,
+            "state": "off",
             "message": "Планового відключення не мало б бути"
         } ,response.json)
 

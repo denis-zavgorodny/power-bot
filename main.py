@@ -13,11 +13,22 @@ from sqlalchemy import Row
 from chart.main import plot
 from init import db, app
 from logger import get_logger
+from models.sensor_state import SensorState
 from models.signal import Signal
 from yasno.api import YasnoAPI, OFF
 from yasno.power_state import Power
 
 config = dotenv_values(".env")
+
+STATE_ON = "on"
+STATE_OFF = "off"
+STATE_UNKNOWN = "unknown"
+
+# A heartbeat from the device without a UPS (the Raspberry Pi) within this
+# window means the power is on.
+PING_WINDOW = timedelta(minutes=10)
+# A reading from the UPS-powered sensor older than this is considered stale.
+SENSOR_TIMEOUT = timedelta(seconds=int(config.get("SENSOR_TIMEOUT_SECONDS") or 120))
 
 # Initialize the database
 @app.before_request
@@ -70,6 +81,37 @@ def ping():
             return jsonify({"error": "No timestamp provided"}), 400
     except Exception as e:
         logger.error(f"HTTP /ping endpoint error: {e}")
+
+@app.route("/sensor", methods=["POST"])
+@api_key_required
+def sensor():
+    """Accept an explicit mains state from a UPS-powered sensor.
+
+    Body: {"mains": true|false, "source": "esp32"}  (source is optional)
+    """
+    logger = get_logger()
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "JSON body is required"}), 400
+
+    mains = data.get("mains")
+    if not isinstance(mains, bool):
+        return jsonify({"error": "'mains' must be true or false"}), 400
+
+    source = data.get("source", "esp32")
+    if not isinstance(source, str) or not source or len(source) > 64:
+        return jsonify({"error": "'source' must be a non-empty string up to 64 characters"}), 400
+
+    try:
+        db.session.add(SensorState(mains=mains, source=source, at=datetime.now()))
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"HTTP /sensor endpoint error: {e}")
+        return jsonify({"error": "Internal server error"}), 500
+
+    return jsonify({"message": "State received"}), 200
 
 @app.route("/stat")
 @get_parameter_key_required
@@ -124,17 +166,20 @@ def status():
     try:
         # we do not need timezone here, we want to get data from the database
         # based on the local time
-        current_time = datetime.now() - timedelta(minutes=10)
-
-        table = db.Table('signal')
-        res: Sequence[Row[Signal]] = db.engine.connect().execute(table.select().filter(
-            Signal.timestamp > current_time
-        )).fetchall()
+        state = resolve_power_state(datetime.now())
 
         yasno = YasnoAPI(autoload=False)
         power_status = Power(yasno)
 
-        return jsonify(power_status.predict(len(res) > 0)), 200
+        if state == STATE_UNKNOWN:
+            # No connection with the house: the schedule-based message would
+            # read as if we knew the power is off, so it is left out.
+            # has_electricity stays False, as before, for older clients.
+            return jsonify({"has_electricity": False, "state": state}), 200
+
+        prediction = power_status.predict(state == STATE_ON)
+        prediction["state"] = state
+        return jsonify(prediction), 200
 
     except Exception as e:
         logger.error(f"HTTP /status endpoint error: {e}")
@@ -196,6 +241,36 @@ def calendar():
         "event_start": event_start.strftime("%Y-%m-%d %H:%M:%S"),
         "event_end": event_end.strftime("%Y-%m-%d %H:%M:%S"),
     }, 200
+
+def resolve_power_state(now: datetime) -> str:
+    """Combine the UPS-powered sensor and the Pi heartbeat into one state.
+
+    1. A fresh reading from the sensor is authoritative: it reports the mains
+       voltage itself and keeps working when the power is off.
+    2. Otherwise a recent Pi heartbeat means the power is on.
+    3. Otherwise, if a sensor has ever reported, silence from both means the
+       house is unreachable (no internet), not that the power is off.
+       Without any sensor reading the old behaviour stays: no heartbeat, no power.
+    """
+    last_reading = db.session.execute(
+        db.select(SensorState).order_by(SensorState.at.desc()).limit(1)
+    ).scalar_one_or_none()
+
+    if last_reading is not None and last_reading.at > now - SENSOR_TIMEOUT:
+        return STATE_ON if last_reading.mains else STATE_OFF
+
+    recent_ping = db.session.execute(
+        db.select(Signal.id).where(Signal.timestamp > now - PING_WINDOW).limit(1)
+    ).first()
+
+    if recent_ping is not None:
+        return STATE_ON
+
+    if last_reading is None:
+        return STATE_OFF
+
+    return STATE_UNKNOWN
+
 
 def get_time_difference_in_hours():
     ###
