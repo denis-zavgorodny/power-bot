@@ -10,12 +10,12 @@ API_KEY = "test-api-key"
 
 
 class _FakePower:
-    """Stands in for yasno.power_state.Power so /status needs no calendar."""
+    """Stands in for yasno.power_state.Power so /status needs no schedule."""
 
-    def __init__(self, calendar):
+    def __init__(self, client):
         pass
 
-    def predict(self, has_electricity):
+    def predict(self, has_electricity, now=None):
         return {"has_electricity": has_electricity, "message": "schedule message"}
 
 
@@ -115,7 +115,6 @@ class TestSensorEndpoint(SensorTestCase):
 
 
 @patch("main.Power", _FakePower)
-@patch("main.YasnoAPI")
 class TestStatusWithSensor(SensorTestCase):
     now = datetime(2026, 12, 20, 12, 0, 0)
 
@@ -136,18 +135,18 @@ class TestStatusWithSensor(SensorTestCase):
         self.assertEqual(response.status_code, 200)
         return response.json
 
-    def test_without_sensor_and_ping_power_is_off(self, _yasno):
+    def test_without_sensor_and_ping_power_is_off(self):
         # Before a sensor is installed the old behaviour stays.
         self.assertEqual(self.get_status(), {
             "has_electricity": False, "state": "off", "message": "schedule message"
         })
 
-    def test_without_sensor_recent_ping_means_on(self, _yasno):
+    def test_without_sensor_recent_ping_means_on(self):
         self.add_ping(age=timedelta(minutes=1))
 
         self.assertEqual(self.get_status()["state"], "on")
 
-    def test_fresh_sensor_off_wins_over_recent_ping(self, _yasno):
+    def test_fresh_sensor_off_wins_over_recent_ping(self):
         # The Pi heartbeat window is 10 minutes, so right after an outage it
         # still looks alive; the sensor reports the voltage itself.
         self.add_ping(age=timedelta(minutes=2))
@@ -157,24 +156,24 @@ class TestStatusWithSensor(SensorTestCase):
             "has_electricity": False, "state": "off", "message": "schedule message"
         })
 
-    def test_fresh_sensor_on_without_ping(self, _yasno):
+    def test_fresh_sensor_on_without_ping(self):
         self.add_sensor_reading(mains=True, age=timedelta(seconds=10))
 
         self.assertEqual(self.get_status()["state"], "on")
 
-    def test_latest_sensor_reading_is_used(self, _yasno):
+    def test_latest_sensor_reading_is_used(self):
         self.add_sensor_reading(mains=True, age=timedelta(seconds=50))
         self.add_sensor_reading(mains=False, age=timedelta(seconds=20))
 
         self.assertEqual(self.get_status()["state"], "off")
 
-    def test_stale_sensor_and_no_ping_is_unknown(self, _yasno):
+    def test_stale_sensor_and_no_ping_is_unknown(self):
         self.add_sensor_reading(mains=True, age=SENSOR_TIMEOUT + timedelta(seconds=1))
         self.add_ping(age=PING_WINDOW + timedelta(minutes=1))
 
         self.assertEqual(self.get_status(), {"has_electricity": False, "state": "unknown"})
 
-    def test_stale_sensor_with_recent_ping_is_on(self, _yasno):
+    def test_stale_sensor_with_recent_ping_is_on(self):
         self.add_sensor_reading(mains=False, age=SENSOR_TIMEOUT + timedelta(minutes=5))
         self.add_ping(age=timedelta(minutes=1))
 

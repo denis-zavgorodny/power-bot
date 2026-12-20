@@ -1,90 +1,61 @@
 from datetime import datetime, timedelta
-from typing import Dict
-from timezone import timezone
-
-import pytz
+from typing import Optional
 
 from logger import get_logger
-from yasno.api import YasnoAPI
-
-START = "DTSTART"
-END = "DTEND"
-KIND = "SUMMARY"
-GREY = "maybe"
-DARK = "off"
+from yasno.api import KYIV, Schedule, YasnoClient
 
 
 class Power:
-    def __init__(self, calendar: YasnoAPI):
-        self.calendar = calendar
+    """Explains the power state with the planned outage schedule."""
+
+    def __init__(self, client: Optional[YasnoClient]):
+        self.client = client
         self.logger = get_logger()
 
-    class Prediction(Dict):
-        has_electricity: bool
-        message: str
-
-    def predict(self, has_electricity: bool) -> Prediction:
+    def predict(self, has_electricity: bool, now: Optional[datetime] = None) -> dict:
+        """{"has_electricity": ..., "message": ...}; no message when the schedule is unknown."""
+        now = now or datetime.now(tz=KYIV)
+        prediction = {"has_electricity": has_electricity}
         try:
-            message = self.__get_message(has_electricity)
-            return self.Prediction(has_electricity=has_electricity, message=message)
+            schedule = self.client.schedule(now) if self.client is not None else None
+            message = self.message(schedule, has_electricity, now) if schedule is not None else None
+            if message is not None:
+                prediction["message"] = message
         except Exception as e:
             self.logger.error(f"Prediction error: {e}")
-            return self.Prediction(has_electricity=has_electricity)
+        return prediction
 
-    def __get_message(self, has_electricity: bool) -> str:
-        currentState = self.calendar.get_current_event(at=datetime.now(tz=timezone))
-        if has_electricity is True and currentState is None:
-            nextState = self.calendar.next_off()
-            next_date = nextState.decoded(START).strftime("%Y-%m-%d %H:%M")
-            next_time = nextState.decoded(START).strftime("%H:%M")
+    @staticmethod
+    def message(schedule: Schedule, has_electricity: bool, now: datetime) -> Optional[str]:
+        if schedule.is_emergency(now):
+            return "Зараз діють аварійні відключення, графік не діє"
+        if not schedule.is_known(now):
+            return None
 
-            if self.__is_today(nextState.decoded(START)):
-                text_day = f"сьогодні о {next_time}"
-            elif self.__is_tomorrow(nextState.decoded(END)):
-                text_day = f"завтра о {next_time}"
-            else:
-                text_day = next_date
+        current = schedule.current(now)
+        if has_electricity:
+            if current is not None:
+                return f"Світло все ще можуть вимкнути до {_clock(current.end)}"
+            upcoming = schedule.next(now)
+            if upcoming is not None:
+                return f"Наступне відключення {_when(upcoming.start, now)}"
+            return "За графіком відключень не заплановано"
 
-            message = f"Наступне відключення {text_day}"
-        elif has_electricity is True and currentState is not None:
-            next_date = currentState.decoded(END).strftime("%H:%M")
-            message = f"Світло все ще можуть вимкнути до {next_date}"
-        elif has_electricity is False and currentState is None:
-            message = "Планового відключення не мало б бути"
-        else:
-            if self.__is_dark_zone(currentState):
-                next_date = currentState.decoded(END).strftime("%H:%M")
-                message = f"Світло може повернутись в {next_date} якщо не буде застосовано світло-сірі зони"
-            else:
-                next_date = currentState.decoded(END).strftime("%H:%M")
-                message = f"Світло має повернутись до {next_date}. Зараз діє світло-сіра зона, світло можуть ввімкнути в будь-який момент"
-
-        return message
-
-    def __is_today(self, date: datetime) -> bool:
-        start = datetime.now(tz=timezone).replace(hour=0, minute=0, second=0, microsecond=0)
-        end = datetime.now(tz=timezone).replace(hour=23, minute=59, second=59, microsecond=999999)
-
-        try:
-            return end >= date >= start
-        except Exception as e:
-            self.logger.error(f"Day detection error: {e}")
-            return False
+        if current is not None:
+            return f"За графіком світло має повернутись {_when(current.end, now)}"
+        return "Планового відключення не мало б бути"
 
 
-    def __is_tomorrow(self, date: datetime) -> bool:
-        start = datetime.now(tz=timezone).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-        end = datetime.now(tz=timezone).replace(hour=23, minute=59, second=59, microsecond=0) + timedelta(days=1)
-
-        try:
-            return end >= date >= start
-        except Exception as e:
-            self.logger.error(f"Day detection error: {e}")
-            return False
+def _clock(at: datetime) -> str:
+    return at.astimezone(KYIV).strftime("%H:%M")
 
 
-    def __is_dark_zone(self, state: Dict) -> bool:
-        return state.get(KIND) == DARK
-
-    def __is_grey_zone(self, state: Dict) -> bool:
-        return state.get(KIND) == GREY
+def _when(at: datetime, now: datetime) -> str:
+    """"сьогодні о 18:00", "завтра о 01:00" or "23.12 о 08:00"."""
+    day = at.astimezone(KYIV).date()
+    today = now.astimezone(KYIV).date()
+    if day == today:
+        return f"сьогодні о {_clock(at)}"
+    if day == today + timedelta(days=1):
+        return f"завтра о {_clock(at)}"
+    return f"{at.astimezone(KYIV).strftime('%d.%m')} о {_clock(at)}"
