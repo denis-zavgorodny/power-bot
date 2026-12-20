@@ -15,7 +15,7 @@ from init import db, app
 from logger import get_logger
 from models.sensor_state import SensorState
 from models.signal import Signal
-from yasno.api import YasnoAPI, OFF
+from yasno.api import KYIV, YasnoClient
 from yasno.power_state import Power
 
 config = dotenv_values(".env")
@@ -29,6 +29,9 @@ STATE_UNKNOWN = "unknown"
 PING_WINDOW = timedelta(minutes=10)
 # A reading from the UPS-powered sensor older than this is considered stale.
 SENSOR_TIMEOUT = timedelta(seconds=int(config.get("SENSOR_TIMEOUT_SECONDS") or 120))
+
+# The planned outage schedule; None when YASNO_GROUP is not configured.
+yasno_client = YasnoClient.from_config()
 
 # Initialize the database
 @app.before_request
@@ -168,16 +171,13 @@ def status():
         # based on the local time
         state = resolve_power_state(datetime.now())
 
-        yasno = YasnoAPI(autoload=False)
-        power_status = Power(yasno)
-
         if state == STATE_UNKNOWN:
             # No connection with the house: the schedule-based message would
             # read as if we knew the power is off, so it is left out.
             # has_electricity stays False, as before, for older clients.
             return jsonify({"has_electricity": False, "state": state}), 200
 
-        prediction = power_status.predict(state == STATE_ON)
+        prediction = Power(yasno_client).predict(state == STATE_ON, now=datetime.now(tz=KYIV))
         prediction["state"] = state
         return jsonify(prediction), 200
 
@@ -216,31 +216,21 @@ def health():
 
 @app.route("/calendar")
 def calendar():
-    yasno = YasnoAPI(autoload=False)
-    currentState = yasno.get_current_event(at = datetime.now())
+    """The planned outages of the configured group, for checking the schedule."""
+    if yasno_client is None:
+        return jsonify({"error": "YASNO_GROUP is not configured"}), 503
 
-    if currentState is None:
-        next = yasno.next_off()
+    schedule = yasno_client.schedule(datetime.now(tz=KYIV))
+    if schedule is None:
+        return jsonify({"error": "The schedule is not available"}), 503
 
-        return {
-            "event_state": next.get("SUMMARY"),
-            "event_start": next.decoded("DTSTART").strftime("%Y-%m-%d %H:%M:%S"),
-            "event_end": next.decoded("DTEND").strftime("%Y-%m-%d %H:%M:%S"),
-        }, 200
+    return jsonify({
+        "group": yasno_client.group,
+        "known_until": schedule.known_until.isoformat() if schedule.known_until else None,
+        "emergency_days": sorted(day.isoformat() for day in schedule.emergency_days),
+        "outages": [{"start": o.start.isoformat(), "end": o.end.isoformat()} for o in schedule.outages],
+    }), 200
 
-    # if currentState.get("SUMMARY") == "off":
-    #     next = yasno.next_off()
-
-
-    event_state = currentState.get("SUMMARY")
-    event_start = currentState.decoded("DTSTART")
-    event_end = currentState.decoded("DTEND")
-
-    return {
-        "event_state": event_state,
-        "event_start": event_start.strftime("%Y-%m-%d %H:%M:%S"),
-        "event_end": event_end.strftime("%Y-%m-%d %H:%M:%S"),
-    }, 200
 
 def resolve_power_state(now: datetime) -> str:
     """Combine the UPS-powered sensor and the Pi heartbeat into one state.

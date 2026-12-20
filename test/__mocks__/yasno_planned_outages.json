@@ -1,0 +1,57 @@
+{
+  "16.1": {
+    "today": {
+      "slots": [
+        {"start": 0, "end": 210, "type": "Definite"},
+        {"start": 210, "end": 600, "type": "NotPlanned"},
+        {"start": 600, "end": 900, "type": "Definite"},
+        {"start": 900, "end": 1230, "type": "NotPlanned"},
+        {"start": 1230, "end": 1440, "type": "Definite"}
+      ],
+      "date": "2026-12-20T00:00:00+02:00",
+      "status": "ScheduleApplies"
+    },
+    "tomorrow": {
+      "slots": [
+        {"start": 0, "end": 60, "type": "Definite"},
+        {"start": 60, "end": 480, "type": "NotPlanned"},
+        {"start": 480, "end": 780, "type": "Definite"},
+        {"start": 780, "end": 990, "type": "NotPlanned"},
+        {"start": 990, "end": 1380, "type": "Definite"},
+        {"start": 1380, "end": 1440, "type": "NotPlanned"}
+      ],
+      "date": "2026-12-21T00:00:00+02:00",
+      "status": "ScheduleApplies"
+    },
+    "updatedOn": "2026-12-20T18:30:01+00:00"
+  },
+  "2.1": {
+    "today": {
+      "slots": [
+        {"start": 0, "end": 240, "type": "Definite"},
+        {"start": 240, "end": 1440, "type": "NotPlanned"}
+      ],
+      "date": "2026-12-20T00:00:00+02:00",
+      "status": "ScheduleApplies"
+    },
+    "tomorrow": {
+      "slots": [],
+      "date": "2026-12-21T00:00:00+02:00",
+      "status": "WaitingForSchedule"
+    },
+    "updatedOn": "2026-12-20T18:30:01+00:00"
+  },
+  "3.1": {
+    "today": {
+      "slots": [],
+      "date": "2026-12-20T00:00:00+02:00",
+      "status": "EmergencyShutdowns"
+    },
+    "tomorrow": {
+      "slots": [],
+      "date": "2026-12-21T00:00:00+02:00",
+      "status": "NoOutages"
+    },
+    "updatedOn": "2026-12-20T18:30:01+00:00"
+  }
+}
