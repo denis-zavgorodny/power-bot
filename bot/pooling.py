@@ -55,10 +55,16 @@ def save_electricity_state(isElectricityAvailable):
         logger.error(f"Failed to save electricity state to file: {e}")
 
 
-def pooling_status(endpoint, callback, interval=30):
+def pooling_status(endpoint, callback, interval=30, stop_event=None):
+    """Poll the power state and call `callback(is_on)` on every change.
+
+    With `stop_event` (a threading.Event) the loop ends once it is set, after
+    the callback in progress has returned, so a broadcast is never cut short
+    by a planned stop.
+    """
     isElectricityAvailable = load_electricity_state()
 
-    while True:
+    while stop_event is None or not stop_event.is_set():
         try:
             session = requests_session_with_retries(retries=3, backoff_factor=0.5)
             response = session.get(endpoint)
@@ -72,24 +78,27 @@ def pooling_status(endpoint, callback, interval=30):
                 # (if any) is compared against that state and reported then.
                 logger.info("Power state is unknown: no connection with the house")
 
-            elif state == STATE_ON:
-                if isElectricityAvailable is False:
-                    callback(True)
-
-                isElectricityAvailable = True
-                save_electricity_state(isElectricityAvailable)
-
             else:
-                if isElectricityAvailable is True:
-                    callback(False)
+                is_on = state == STATE_ON
+                changed = isElectricityAvailable is (not is_on)
 
-                isElectricityAvailable = False
+                # Save before notifying: sending to every subscriber takes a
+                # while (1 s per chat). If the bot is restarted during it, the
+                # next process must not see the change again and start a second
+                # broadcast; it finishes the recorded one instead (broadcast.py).
+                isElectricityAvailable = is_on
                 save_electricity_state(isElectricityAvailable)
+
+                if changed:
+                    callback(is_on)
 
         except requests.exceptions.RequestException as e:
             logger.error(f"Pooling status request failed: {e}")
 
-        time.sleep(interval)
+        if stop_event is None:
+            time.sleep(interval)
+        else:
+            stop_event.wait(interval)
 
 
 def requests_session_with_retries(retries=3, backoff_factor=0.3, status_forcelist=(500, 502, 504)):
