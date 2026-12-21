@@ -11,6 +11,10 @@ from logger import get_logger
 
 logger = get_logger()
 
+# (connect, read) seconds for the /status request. Without a timeout a stalled
+# connection blocks the polling loop forever and notifications stop.
+STATUS_REQUEST_TIMEOUT = (5, 15)
+
 STATE_FILE = os.path.join(os.path.dirname(__file__), "..", "electricity_state.json")
 
 # Values of the "state" field returned by the server's /status endpoint.
@@ -67,7 +71,7 @@ def pooling_status(endpoint, callback, interval=30, stop_event=None):
     while stop_event is None or not stop_event.is_set():
         try:
             session = requests_session_with_retries(retries=3, backoff_factor=0.5)
-            response = session.get(endpoint)
+            response = session.get(endpoint, timeout=STATUS_REQUEST_TIMEOUT)
             response.raise_for_status()
             res = response.json()
             state = parse_power_state(res)

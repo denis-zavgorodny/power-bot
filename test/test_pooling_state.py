@@ -72,6 +72,15 @@ class TestPoolingStatusUnknownState(unittest.TestCase):
         callback.assert_not_called()
         mock_save.assert_called_once_with(True)
 
+    def test_status_request_has_a_timeout(self, mock_sleep, mock_session_factory, mock_load, mock_save):
+        # Without a timeout a stalled connection blocks the loop forever.
+        mock_load.return_value = True
+
+        self.run_once(mock_sleep, mock_session_factory, [{"has_electricity": True, "state": "on"}])
+
+        timeout = mock_session_factory.return_value.get.call_args.kwargs.get("timeout")
+        self.assertIsNotNone(timeout)
+
 
 @patch('bot.pooling.save_electricity_state')
 @patch('bot.pooling.load_electricity_state')
