@@ -9,7 +9,7 @@ from configuration import is_maintenance_mode, enable_maintenance_mode, disable_
 from db import subscribe, get_all_subscribers, get_subscriber, unsubscribe
 from logger import get_logger
 
-from pooling import pooling_status, parse_power_state, STATE_ON, STATE_UNKNOWN
+from pooling import pooling_status, parse_power_state, STATE_ON, STATE_UNKNOWN, STATUS_REQUEST_TIMEOUT
 from text_messages import GREATING_TEXT, ELECTRICITY_OK, ELECTRICITY_FAIL, ELECTRICITY_UNKNOWN, ELECTRICITY_NO_CONNECTION, THANKS_FOR_SUBSCRIPTION, \
     YOU_HAVE_SUBSCRIBED, SUBSCRIPTION_WITH_ERROR, UNSIBSCRIBE_MESSAGE, UNSIBSCRIBE_MESSAGE_NO_USER, ELECTRICITY_BACK, \
     ELECTRICITY_GONE, MAINTENANCE_MODE_ON, MAINTENANCE_MODE_SET_ON, MAINTENANCE_MODE_OFF, MAINTENANCE_MODE_SET_OFF, BOT_DEFAULT_ERROR_MESSAGE
@@ -104,7 +104,9 @@ def send_welcome(message):
 
 def get_status():
     try:
-        response = requests.get(config.get("GET_STATUS_ENDPOINT"))
+        # A timeout keeps a stalled request from holding one of the bot's
+        # two handler threads forever.
+        response = requests.get(config.get("GET_STATUS_ENDPOINT"), timeout=STATUS_REQUEST_TIMEOUT)
         res = response.json()
 
         message = res.get("message")
@@ -235,7 +237,9 @@ def notify(has_electricity: bool):
 
 # Start the bot polling in a separate thread
 def start_bot():
-    bot.polling(non_stop=True)
+    # infinity_polling restarts polling after any error (polling(non_stop=True)
+    # can stop on some); timeouts are seconds for Telegram's long polling.
+    bot.infinity_polling(timeout=20, long_polling_timeout=20)
 
 
 if __name__ == '__main__':
